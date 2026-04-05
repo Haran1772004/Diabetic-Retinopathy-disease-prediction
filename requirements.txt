@@ -1,0 +1,30 @@
+# ============================================================
+# Federated Learning — Diabetic Retinopathy Diagnosis
+# Requirements File — Python 3.12 Compatible
+# ============================================================
+
+# Core ML Framework
+# NOTE: tensorflow==2.12.0 does NOT have Python 3.12 wheels.
+# TF 2.16+ is required for Python 3.12.
+tensorflow==2.18.0
+
+# Federated Learning (flwr has no direct TF dependency — any TF works)
+flwr==1.5.0
+
+# Image Processing
+opencv-python==4.10.0.84
+Pillow==10.4.0
+
+# Data Science
+pandas==2.2.3
+numpy==1.26.4
+scikit-learn==1.5.2
+
+# Streamlit App
+streamlit==1.40.1
+
+# PDF Report Generation
+fpdf2>=2.7.9
+
+# Utilities
+matplotlib==3.9.2

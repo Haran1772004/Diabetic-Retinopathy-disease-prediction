@@ -1,0 +1,84 @@
+Federated Learning — Diabetic Retinopathy Diagnosis System
+This plan covers all 6 files for a simulated Federated Learning system on a single WSL machine. The system trains an EfficientNetB0 classifier over 3 virtual hospital silos using Flower (flwr 1.5.0), applies Differential Privacy noise to client weight updates, aggregates with FedAvg, and exposes the final model through a Streamlit UI.
+
+Target directory: \\wsl.localhost\Ubuntu\home\haris\Projects\SMARTHEALTH
+
+Proposed Changes
+Dependency File
+[NEW] requirements.txt
+Pins all dependencies to versions known to be compatible:
+
+flwr==1.5.0
+tensorflow==2.12.0
+opencv-python, pandas, numpy, scikit-learn, streamlit, Pillow
+Data Pipeline
+[NEW] data_split.py
+Reads data/aptos2019/train.csv (columns: id_code, diagnosis)
+Uses StratifiedShuffleSplit (n_splits=1, test_size=2/3) iteratively to produce 3 equal, class-balanced folds (IID)
+Physically copies images from data/aptos2019/train_images/ into client_data/hospital_{1,2,3}/images/
+Writes a labels.csv per hospital with columns id_code, diagnosis
+Creates output directories automatically with os.makedirs(..., exist_ok=True)
+Model Factory
+[NEW] model.py
+create_model(num_classes=5, img_size=224) function
+Loads EfficientNetB0(weights='imagenet', include_top=False, input_shape=(img_size, img_size, 3))
+Freezes all base layer weights
+Appends: GlobalAveragePooling2D → Dense(256, relu) → Dropout(0.4) → Dense(5, softmax)
+Compiles with Adam, sparse_categorical_crossentropy, metrics ['accuracy']
+Returns the compiled Keras model
+FL Client
+[NEW] client.py
+GPU fix at top: enumerate physical GPUs, apply set_memory_growth(gpu, True) in a try/except block — prevents OOM when 3 clients run concurrently
+Parses --hospital_id via argparse
+Constants: LOCAL_EPOCHS = 2, DP_NOISE_MULTIPLIER = 0.01, IMG_SIZE = 224, BATCH_SIZE = 32
+load_data(hospital_id): reads per-hospital CSV, builds a tf.data.Dataset with image decode, resize, normalize pipeline
+FlowerClient(fl.client.NumPyClient):
+get_parameters() → current model weights as numpy arrays
+fit() → local training for LOCAL_EPOCHS, then adds calibrated Gaussian noise:
+python
+noisy_weights = [w + np.random.normal(0, DP_NOISE_MULTIPLIER * np.std(w), w.shape) for w in weights]
+evaluate() → returns loss and accuracy on local test split
+Entry point: fl.client.start_numpy_client(server_address="127.0.0.1:8080", client=FlowerClient())
+FL Server
+[NEW] server.py
+Same GPU fix snippet at the very top
+NUM_ROUNDS = 5, MIN_CLIENTS = 3
+SaveModelStrategy(fl.server.strategy.FedAvg):
+Overrides aggregate_fit(): calls super().aggregate_fit(), then after the final round saves the aggregated weights to saved_models/global_model.h5 using create_model().set_weights(...) + model.save()
+Passes through standard FedAvg kwargs: min_available_clients, min_fit_clients, min_evaluate_clients
+Starts server with fl.server.start_server(server_address="0.0.0.0:8080", config=fl.server.ServerConfig(num_rounds=NUM_ROUNDS), strategy=strategy)
+Streamlit App
+[NEW] app.py
+Loads saved_models/global_model.h5 with tf.keras.models.load_model() (cached)
+UI: title, description, file uploader for .jpg/.jpeg/.png
+Preprocessing pipeline matches training: JPEG decode → resize to 224×224 → normalize to [0,1] → expand dims
+Displays uploaded image, predicted DR grade (0–4 with label text), confidence %, and a st.bar_chart of all 5 class probabilities
+DR grade labels: {0: "No DR", 1: "Mild", 2: "Moderate", 3: "Severe", 4: "Proliferative DR"}
+Verification Plan
+NOTE
+
+This is a simulated FL system — full end-to-end training requires the APTOS 2019 dataset and takes significant compute. The verifications below cover syntax, import-level correctness, and static checks that can run immediately.
+
+Automated / Static Checks
+bash
+# 1. Install dependencies (in WSL)
+pip install -r requirements.txt
+# 2. Check Python syntax on all files
+python -m py_compile data_split.py model.py client.py server.py app.py
+# 3. Verify model.py builds successfully
+python -c "from model import create_model; m = create_model(); print(m.summary())"
+# 4. Verify flwr 1.5.0 API imports used in client/server
+python -c "import flwr as fl; print(fl.__version__)"
+Manual End-to-End Verification (requires APTOS dataset)
+bash
+# Terminal 1 — Start FL server
+python server.py
+# Terminals 2, 3, 4 — Start 3 clients
+python client.py --hospital_id 1
+python client.py --hospital_id 2
+python client.py --hospital_id 3
+# After 5 rounds, check model was saved
+ls saved_models/global_model.h5
+# Launch Streamlit app
+streamlit run app.py
+# Upload a fundus image and verify prediction output appears

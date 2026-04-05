@@ -1,0 +1,44 @@
+# Pre-requisites
+*.d
+
+# Compiled Python files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Large files / archives
+SMARTHEALTH.zip
+*.zip
+*.tar.gz
+*.rar
+
+# Datasets
+data/
+client_data/
+*.csv
+
+# Logs
+*.log
+client1.log
+server.log
+
+# Saved models
+saved_models/
+*.h5
+*.hdf5
+*.keras
+*.pt
+*.pth
+
+# Jupyter Notebooks
+.ipynb_checkpoints
+
+# OS generated files
+.DS_Store
+Thumbs.db
